@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>James Reads - Kindle Sync</title>
+  <style>
+    body {
+      width: 320px;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    
+    .header {
+      text-align: center;
+      margin-bottom: 16px;
+    }
+    
+    .header h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+      color: #1a1a1a;
+    }
+    
+    .button {
+      width: 100%;
+      padding: 12px;
+      margin: 8px 0;
+      border: none;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+    
+    .button-primary {
+      background-color: #007bff;
+      color: white;
+    }
+    
+    .button-primary:hover {
+      background-color: #0056b3;
+    }
+    
+    .button-secondary {
+      background-color: #6c757d;
+      color: white;
+    }
+    
+    .button-secondary:hover {
+      background-color: #545b62;
+    }
+    
+    .button:disabled {
+      background-color: #e9ecef;
+      color: #6c757d;
+      cursor: not-allowed;
+    }
+    
+    .progress {
+      margin: 12px 0;
+      padding: 12px;
+      background-color: #f8f9fa;
+      border-radius: 6px;
+      display: none;
+    }
+    
+    .progress.active {
+      display: block;
+    }
+    
+    .progress-bar {
+      width: 100%;
+      height: 6px;
+      background-color: #e9ecef;
+      border-radius: 3px;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+    
+    .progress-fill {
+      height: 100%;
+      background-color: #007bff;
+      width: 0%;
+      transition: width 0.3s ease;
+    }
+    
+    .progress-text {
+      font-size: 12px;
+      color: #6c757d;
+      text-align: center;
+    }
+    
+    .disclosure {
+      margin-top: 16px;
+      padding: 12px;
+      background-color: #fff3cd;
+      border: 1px solid #ffeaa7;
+      border-radius: 6px;
+      font-size: 12px;
+      color: #856404;
+    }
+    
+    .status {
+      margin: 8px 0;
+      padding: 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      text-align: center;
+      display: none;
+    }
+    
+    .status.success {
+      background-color: #d4edda;
+      color: #155724;
+      border: 1px solid #c3e6cb;
+      display: block;
+    }
+    
+    .status.error {
+      background-color: #f8d7da;
+      color: #721c24;
+      border: 1px solid #f5c6cb;
+      display: block;
+    }
+    
+    .checkbox-container {
+      display: flex;
+      align-items: flex-start;
+      margin: 12px 0;
+      font-size: 12px;
+    }
+    
+    .checkbox-container input[type="checkbox"] {
+      margin-right: 8px;
+      margin-top: 2px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>📚 James's Kindle Sync</h1>
+  </div>
+  
+  <button id="openNotebook" class="button button-secondary">
+    📖 Open Kindle Notebook
+  </button>
+  
+  <button id="startSync" class="button button-primary" disabled>
+    🔄 Start Sync
+  </button>
+  
+  <div id="progress" class="progress">
+    <div class="progress-bar">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+    <div class="progress-text" id="progressText">Preparing...</div>
+  </div>
+  
+  <div id="status" class="status"></div>
+  
+  <div class="checkbox-container">
+    <input type="checkbox" id="acknowledge">
+    <label for="acknowledge">
+      I understand this extension scrapes my Kindle Notebook while I'm logged in. I proceed at my own discretion.
+    </label>
+  </div>
+  
+  <div class="disclosure">
+    <strong>Privacy Notice:</strong> This extension only reads content from your Kindle Notebook page while you're logged in. No Amazon credentials are captured or stored.
+  </div>
+  
+  <script src="popup.js"></script>
+</body>
+</html>
