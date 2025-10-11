@@ -1,0 +1,466 @@
+---
+alwaysApply: true
+---
+
+reference the following file to stay on track with the project requirements and goals:
+
+# 1. Problem
+
+Kindle highlights are hard to review and synthesize. Amazon’s online notebook UI is slow and fragmented, and there’s no public API to pull your own highlights programmatically. Users need an automatic way to centralize Kindle highlights and add personal notes, in a simple, beautiful, easy-to-use UI. 
+
+# 2. Solution 
+
+Build a Kindle highlight dashboard that:
+- Automatically imports highlights from read.amazon.com/notebook using a Chrome/Edge browser extension (user logged-in session).
+- Organizes highlights by book with cover art (via Google Books API).
+- Provides a Notes section per book.
+
+**Important note**: We're trying to build our own version of Readwise, so it's important to understand how they execute this. Amazon exposes no public highlights API, so Readwise use a browser extension/web automation approach 
+
+# 3. Appetite 
+- Timebox: ~3 hours MVP.
+- Scope: One-person build. “Happy path” only (US Amazon, English UI, standard notebook).
+- What we won’t do: No headless login automation, no multi-region Amazon domains, no mobile app, no dedupe across multiple Amazon accounts.
+
+# 4. Core Features 
+
+## 4.1. Kindle import (extension)
+- Chrome extension injects a content script on https://read.amazon.com/notebook, scrapes visible book + highlight blocks, paginates “load more” and POSTs JSON to app backend (user must be logged into their Amazon account)
+
+## 4.2. Book Organization 
+- Group highlights by title + author 
+- Dedupe by highlight text+location hash 
+
+## 4.3. Covers 
+- Fetch via Google Books API on first seen title+author; cache URL
+- API key may be needed, please let me know if so
+
+## 4.4. Notes per book 
+- Markdown textarea with autosave 
+
+## 4.5. Library UI 
+- 3×3 scrollable grid of book cards; click → detail page (highlights left, notes right).
+
+# 5. Risk & Mitigation 
+- Amazon’s Terms of Use restrict automated access; keep usage manual & user-initiated (click “Sync” in extension UI, scrape current page view, reasonable rate limits). Provide a clear disclosure and “use at your own risk” notice.
+- Store only the minimum data (book metadata, highlight text, timestamps). Never store Amazon credentials.
+
+# 6. Tech Architecture 
+
+## 6.1 High-level 
+
+User clicks “Sync Kindle” in Chrome browser extension
+ → content script scrapes DOM on read.amazon.com/notebook
+ → POST highlights to {App Backend}/api/import
+ → DB stores books, highlights, notes
+ → Web app shows 3×3 grid & book detail with notes
+ → Covers resolved via Google Books API
+
+## 6.2 Tech Stack
+
+### 6.2.1 Extension
+- Use Manifest v3, content script + service worker, minimal UI (action popup with a “Start sync” button & progress)
+
+### 6.2.2 Web app
+- Next.js (App router) + Tailwind CSS
+
+### 6.2.3 Backend 
+- Next.js API routes or Supabase (Postgres + REST). For 3-hour MVP, use Supabase to skip ORM wiring
+
+### 6.2.4 DB Scheme (Supabase)
+- books(id uuid, title text, author text, cover_url text, created_at timestamptz)
+- highlights(id uuid, book_id uuid fk, text text, location text, added_at timestamptz, created_at timestamptz)
+- notes(book_id uuid pk fk, markdown text, updated_at timestamptz)
+- Covers: Google Bookes Volumes API (intitle: + inauthor:); cache cover_url
+
+## 6.3 Extension scraping plan (DOM-agnostic)
+Because Amazon’s DOM changes, write selectors defensively:
+- Locate book panels via semantically stable anchors (e.g., elements linking to /notebook?ref_= or blocks with data-* attributes).
+- Within each book: 
+	- Title / Author: first heading/metadata row (strip series/subtitles)
+	- Highlights: iterate highlight containers; extract text; parse location/date from the metadata line when present.
+- Pagination: click “Show more”/“Next” buttons until exhausted; throttle (e.g., await wait(1200ms)).
+- Dedup: sha1(title|author|text|location)
+- Transport: chunked POSTs to /api/import (e.g., 200 highlights per payload)
+
+## 6.4 Security & privacy 
+- Content script only runs on read.amazon.com/*.
+- No credential capture; we read only DOM after the user is logged in.
+- All network calls from the extension go to your backend over HTTPS.
+- Minimal scopes in permissions.
+
+# 7. UX Flows 
+
+## 7.1 First-time (for MVP)
+	1.	Install and start extension → We will use "Developer mode" in chrome to load the unpacked extension for testing and dev. 
+	2.	Popup shows “Go to Kindle Notebook” → opens read.amazon.com/notebook
+	3.	User logs in (required)
+	4.	Click Start Sync → progress count (“Fetched 0 → 200 → 400… highlights”)
+	5.	On completion, deep-link to web app library view
+
+## 7.2 Web app 
+- Library: 3×3 grid (cover, title, author, highlight count).
+- Detailed view when book is clicked: left = highlights (infinite list), right = Notes (Markdown, autosave).
+- Book cover fetch happens in background on first view and is cached.
+
+# 8. Implementation Plan 
+
+This implementation plan will cover tasks for me (human user) and you (AI agent) to do together. Most, if not all, of the coding, package installation, and file creation will be left to you. I will handle setting up necessary pieces outside of the code, such as DB set-up. 
+
+## 8.1 Scope & Success Critera 
+
+**Scope**: Chrome extension scrapes Kindle Cloud Reader (read.amazon.com/notebook) on user click → sends highlights to a Next.js app backend (with Supabase DB) → app shows 3×3 library grid, book detail (highlights left, notes right), cover images via Google Books, notes autosave.
+
+**Success**:
+- User installs extension, clicks Start Sync, and at least one book’s highlights appear in the web app with a cover image
+- Re-running sync does not duplicate highlights
+- Notes per book autosave and persist
+- Basic disclosure is shown in the extension about scraping their own account while logged in
+
+**Important note for checkboxes**: When you complete a part of the implementation plan, edit the PRD so that the empty checkbox for that task becomes checked -> "- [ ]" -> Task complete -> "- [ X ]"
+
+## 8.2 Repo & Project Scaffolding
+
+### AI Tasks 
+- [ ] Create a mono-repo with two top-level directories: app/ (Next.js) and extension/ (Chrome MV3).
+- [ ] Configure a shared .editorconfig, .gitignore, and minimal lint rules for TypeScript/JS.
+- [ ] Add a README covering setup, run, build, and deploy for both projects.
+- [ ] Add a versioned CHANGELOG with date and high-level changes.
+
+### Human Tasks 
+- [ X ] Create monorepo on your Git host and connect local → remote.
+- [ ] Confirm your local Node environment is up to date and working.
+
+## 8.3 Supabase Setup
+
+### Human Tasks 
+
+- [ ] Create a new Supabase project.
+	- In Database → Table editor, create three tables with the following columns (no SQL needed in this doc):
+	•	books
+	•		id (uuid, primary key, default generated)
+	•		title (text, required)
+	•		author (text, required)
+	•		title_norm (text, stored lowercase & single-spaced normalized title)
+	•		author_norm (text, stored lowercase & single-spaced normalized author)
+	•		cover_url (text, nullable)
+	•		created_at (timestamptz, default now)
+	•		Unique index on (title_norm, author_norm)
+	•	highlights
+	•		id (uuid, primary key, default generated)
+	•		book_id (uuid, required, FK → books.id, on delete cascade)
+	•		text (text, required)
+	•		location (text, nullable)
+	•		added_at (timestamptz, nullable)
+	•		hash (text, required, unique)  ← (dedupe key)
+	•		created_at (timestamptz, default now)
+	•		Unique index on (hash)
+	•	notes
+	•		book_id (uuid, primary key, FK → books.id, on delete cascade)
+	•		markdown (text, default empty string)
+	•		updated_at (timestamptz, default now)
+	- For the MVP, disable RLS on these tables to move fast (re-enable later).
+	- In Settings → API, copy Project URL, Anon key, and Service Role key. Keep the Service Role key secret (server-only).
+- (Optional) Create a database backup policy/schedule.
+
+### AI Tasks
+
+- [ ] Document (README) the expected table/column names and contraints above 
+- [ ] Add a short DB health checklist: tables exist, indexes exist, RLS disabled for MVP
+
+## 8.4 Next.js App (Backend & UI)
+
+### 8.4.1 Project Dependencies 
+
+#### AI Tasks 
+
+- [ ] Initialize a Next.js (TypeScript) project in app/ with App Router enabled.
+- [ ] Add Tailwind CSS with a simple, clean base style.
+- [ ] Add Supabase JS client for server-side usage (admin) and for client reads if needed.
+- [ ] Add a lightweight schema validator (for request payloads) and day/time lib for ISO parsing.
+
+#### Human Tasks 
+
+- [ ] Create .env.local entires:
+	- [ ] SUPABASE_URL
+	- [ ] SUPABASE_SERVICE_ROLE 
+- [ ] (Later) Configure these env vars in your deploy host 
+
+### 8.4.2 Data Contracts & Normalization 
+
+#### AI Tasks 
+
+- [ ] Define a request payload contract for importing highlights (array of items with title, author, text, optional location, optional addedAtISO, and hash).
+- [ ] Implement server-side normalization rules (no code here, rules only):
+	- [ ] Title normalization: trim, collapse all whitespace to single spaces, lowercase, strip trailing subtitles and series markers (:, -, anything like  (Book and following)
+	- [ ] Author normalization: trim, collapse whitespace, lowercase, remove role suffixes like (Editor) if present.
+	- [ ] Text normalization (for hashing only): trim, collapse whitespace, normalize curly quotes/apostrophes to straight, convert to NFC
+	- [ ] Location normalization: if present, trim and collapse whitespace
+	- [ ] Hash definition (server authoritative): compute a cryptographic hash over title_norm|author_norm|text_norm|location_norm_or_empty. This value must match unique index semantics in highlights.hash
+	- [ ] Define a dedupe policy: if an incoming highlight’s hash exists, skip insert.
+
+### 8.4.3 Import API (Server) 
+
+#### AI Tasks 
+
+-  [ ] Create an import HTTP endpoint (/api/import) that:
+	- [ ] Validates the payload conforms to the import contract
+	- [ ] For each unique title_norm + author_norm:
+		- [ ] Try to locate the book in books. If not found, insert and return the new id.
+	- [ ] For each highlight:
+		- [ ] Recompute the server hash using normalization rules (ignore client hash, treat as advisory).
+		- [ ] Insert into highlights with book_id and fields; rely on unique hash to prevent dupes.
+		- [ ] Respond with an object including: insertedCount and skippedCount.
+	- [ ]  Implement basic guardrails:
+		- [ ] Maximum payload size per request (MVP: roughly equivalent to ~200 highlights).
+		- [ ] Return a clear error with counts if partial inserts occur.
+	- [ ] Implement CORS for extension origin (MVP: allow all; note to lock down later)
+
+### 8.4.4 Covers Service 
+
+#### AI Tasks 
+
+- [ ] Create a covers resolver endpoint (/api/cover) that:
+	- [ ] Accepts title, author, and bookId.
+	- [ ] Re-applies title/author cleaning for external lookups:
+		- [ ] Strip common subtitles (“: A Novel”, “: Essays”, sequences after : or -)
+		- [ ] Remove series labels like (Book 1) or [#]
+	- [ ] Queries Google Books Volumes with intitle: + inauthor:
+	- [ ] If a viable result is found, update books.cover_url
+	- [ ] Return the resolved URL or a “not found” response
+- [ ] Add a single-flight guard so the same book doesn’t trigger multiple parallel cover requests.
+- [ ] Cache the found URL in DB (already in schema)
+
+### 8.4.5 Notes Endpoints & Autosave 
+
+#### AI Tasks 
+
+- [ ] Create two endpoints for notes:
+	- [ ] GET /api/books/[id]/notes → returns the current markdown (empty string if none).
+	- [ ] PUT /api/books/[id]/notes → accepts markdown, updates the row; update updated_at.
+- [ ] In the Book Detail page, implement debounced autosave behavior:
+	- [ ] Trigger PUT after 500–800ms of inactivity
+	- [ ] Display a subtle Saving… / Saved indicator.
+
+### 8.4.6 UI Pages 
+
+#### AI Tasks 
+
+- [ ] Library page (/library):
+	- [ ] Fetch and display book cards in a responsive 3×3 scrollable grid:
+		- [ ] Cover, title, author, highlight count badge.
+	- [ ] If cover_url is missing, trigger background fetch to /api/cover and re-render on success
+- [ ] Book detail page (/book/[id]):
+	- [ ] Left column: List of highlights (text + small metadata line for location/date if available)
+	- [ ] Right column: Notes editor (textarea or basic Markdown editor) with autosave
+	- [ ] A small “Open Kindle Notebook” helper link that explains the re-sync flow (user clicks extension)
+- [ ] Loading & empty states for Library and Book Detail
+
+### 8.4.7 Basic Telemetry & Logging 
+
+#### AI Tasks 
+
+- [ ] Add minimal server logging for /api/import and /api/cover: request id, counts, and error messages.
+- [ ] Add client-side console logs for key actions (MVP visibility during testing)
+
+## 8.5 Browser Extension (Manifest v3)
+
+### 8.5.1 Manifest & Permissions 
+
+#### AI Tasks 
+
+- [ ] Create manifest.json with:
+	- [ ] MV3, name, version, minimum fields.
+	- [ ] "action" with default popup.
+	- [ ] "permissions": scripting, activeTab, storage.
+	- [ ] "host_permissions": https://read.amazon.com/* and your app domain (wildcard path)
+	- [ ] "background" service worker script entry
+- [ ] Add icons (placeholder acceptable for MVP)
+
+### 8.5.2 Popup (user flow) 
+
+#### AI Tasks 
+
+- [ ] Build a small pop-up UI with:
+	- [ ] Open Notebook button → opens https://read.amazon.com/notebook in a new tab.
+	- [ ] Start Sync button → injects content script into the active Notebook tab and starts scraping
+	- [ ] Progress bar / counters: books visited, highlights scraped, chunks sent, and errors
+	- [ ] A concise disclosure text about scraping your own content while logged in
+
+### 8.5.3 Content Script (Scraping Strategy)
+
+#### AI Tasks 
+
+**Injection conditions**
+- Only run on pages under https://read.amazon.com/notebook*.
+- Wait for the main notebook DOM container to appear.
+
+**Selectors Handling**
+- [ ] Centralize all selectors and textual anchors in a single map at top of the file for easy updates.
+- [ ] Prefer data-attributes or stable strings if available; avoid brittle deep class chains.
+
+**Book iteration**
+- [ ] Discover the list of books/panels shown.
+- For each book:
+	- [ ] Open it (click) to reveal highlights 
+	- [ ] Extract title and author from the visible header area.
+
+**Pagination handing (highlights)**
+- While “Load more” or similar buttons are present:
+	- [ ] Click and wait a randomized delay between 800–1400ms
+- If no button is visible but infinite scroll is used:
+	- [ ] Incrementally scroll the highlights container and wait for content load until no additional content appears
+
+**Highlight extraction**
+- For each highlight block 
+	- [ ] Extract highlight text (ignore trailing buttons/labels)
+	- [ ] Extract location/page if present (store raw string)
+	- [ ] Extract added date if present
+	- [ ] Construct a client-side hash input string using normalized values (server will recompute anyway)
+
+	•	Chunking & Throttling:
+	•	Accumulate highlights in memory and emit chunks of ~200 items.
+	•	Between chunks, sleep 300–600ms before continuing extraction.
+	•	Limit concurrency to 1 (no parallel POSTs).
+	•	Progress Reporting:
+	•	After each chunk is sent (via the background worker), post a message back to the popup with:
+	•	totalHighlightsScraped, totalChunksSent, and lastChunkCount.
+	•	Completion Signal:
+	•	When the last book is processed and no more highlights are found, send { done: true, totalHighlightsScraped }.
+
+### 8.5.4 Background Service Worker (Networking)
+
+**AI Tasks**
+- Listen for messages from the content script labeled as HIGHLIGHTS_CHUNK.
+- For each chunk:
+	- POST to the app’s /api/import endpoint with the validated payload.
+	- Update aggregate counters for inserted and skipped (from server response).
+	- On network error, retry up to 3 times with exponential backoff (e.g., 500ms, 1500ms, 3500ms).
+	- Relay success/progress messages back to the popup to update the UI.
+	- On final { done: true }, forward a completion message with totals.
+
+### 8.5.5 Errors & Edge Cases
+
+**AI Tasks**
+- If the content script cannot find expected containers/selectors:
+	- Notify the popup with a selector failure message that includes which selector failed.
+	- If the user is not logged in:
+	- Detect the presence of a login prompt and signal the popup to instruct the user to log in and click Start Sync again.
+	- If no books are found:
+	- Notify the popup with “No books detected on this page” and stop.
+
+⸻
+
+# 9. Integration Flow (End-to-End)
+
+**AI Tasks**
+- [ ] Ensure /api/import rejects payloads larger than a configured threshold; content script must split appropriately.
+- [ ] Ensure idempotency: running sync twice on the same set yields skippedCount > 0 and no visual duplicates.
+- [ ] Ensure cover fetching is lazy and cached (only trigger once per book).
+- [ ] Ensure notes autosave debounces correctly and persists upon refresh.
+
+**Human Tasks**
+- [ ] Load the extension unpacked in Chrome/Edge (Extensions → Developer mode → Load unpacked → select extension/).
+- [ ] Open https://read.amazon.com/notebook, log in to Amazon if prompted.
+- [ ] Click the extension → Start Sync → watch progress.
+- [ ] Open the app’s Library page and verify books appear with highlight counts.
+- [ ] Click a book and verify highlights & notes work.
+
+⸻
+
+# 10. QA Checklist & Acceptance Criteria
+
+**Human Tasks (Manual QA)**
+- [ ] Single book import: Confirm highlights and counts are correct.
+- [ ] Multiple books: Navigate and import 2–3 books; verify all appear.
+- [ ] Re-run sync: Start sync again; confirm duplicates are not created (skips are reported).
+- [ ] Covers: Most common titles fetch covers; failures show a placeholder.
+- [ ] Notes autosave: Type, pause, see “Saved”, refresh, verify persistence.
+- [ ] Large highlight set: With a longer book, confirm chunking works (no browser freeze).
+- [ ] Logged-out case: Try starting sync while logged out; confirm the extension instructs you to log in.
+
+**AI Tasks (Self-tests & Logging)**
+- [ ] Add console logs (dev only) for: chunk sizes, total scraped, inserted/skipped counts, cover fetch attempts, notes save events.
+- [ ] Emit descriptive errors for selector failures and network timeouts.
+- [ ] Verify CORS headers allow the extension origin during development.
+
+⸻
+
+# 11. Performance & Throttling
+
+**AI Tasks**
+- [ ] Set DOM interaction delays (load more/scroll): 800–1400ms randomized.
+- [ ] Set post-chunk delay: 300–600ms randomized.
+- [ ] Keep network concurrency at 1 for the import endpoint.
+- [ ] If the page becomes unresponsive, abort gracefully and report partial counts.
+
+⸻
+
+# 12. Deploy & Config
+
+**Human Tasks**
+- [ ] Deploy the Next.js app to your host (e.g., Vercel).
+- [ ] Add SUPABASE_URL and SUPABASE_SERVICE_ROLE secrets to the hosting environment.
+- [ ] Confirm DB connectivity from the deployed endpoint (/api/import basic health).
+- [ ] Update the extension’s host_permissions to point to the deployed app domain.
+- [ ] (Optional) Set a custom domain and HTTPS.
+
+**AI Tasks** 
+- [ ] Prepare a minimal /health endpoint/page to confirm the app is live.
+- [ ] Switch CORS from * to the deployed extension origin once the extension is published (note this for later).
+
+⸻
+
+# 13. Legal, Trust & UX Disclosures
+
+**Human Tasks**
+- [ ] Draft a user disclosure (1–2 sentences) confirming:
+	- [ ] The extension scrapes the Kindle Notebook page the user is currently viewing while logged in.
+	- [ ] No Amazon credentials are captured, and scraping is user-initiated.
+	- [ ] Users proceed at their discretion given Amazon’s site terms.
+	- [ ] Decide your data retention policy (e.g., delete on request, export available).
+	- [ ] (Optional) Publish a minimal privacy page.
+
+**AI Tasks**
+- [ ] Display the disclosure text in the popup and link to the privacy page (if available).
+- [ ] Ensure the popup has a one-time acknowledgement checkbox stored in extension storage.
+
+⸻
+
+# 14. Post-MVP Hardening (parking lot)
+
+**AI Tasks**
+- Add a selector map version and fallback patterns to quickly respond to DOM changes.
+- Add a feature flag for stricter CORS and origin checks.
+- Add a simple search across highlights.
+- Add export (JSON/Markdown/CSV) from the app UI.
+- Add auth + cloud sync (Supabase Auth) later if needed.
+
+**Human Tasks**
+- Re-enable RLS and add policies when moving beyond MVP.
+- Create a support channel or email for bug reports and selector breakages.
+
+⸻
+
+# 15. Timebox Guidance (Phases)
+- Phase 1: Extension scaffolding (popup, background, content script hooks), import API endpoint skeleton, DB health check.
+- Phase 2: Scraping iteration/pagination + chunking + POSTs; import pipeline (upsert books, dedupe highlights).
+- Phase 3: Covers resolver, Library/Detail UI, notes autosave, manual E2E test.
+
+⸻
+
+# 16. Success Metrics (for this MVP)
+
+**Human Tasks**
+- [ ] Verify E2E import time for a typical account: < 2 minutes for a few books.
+- [ ] Verify ≥80% of books resolve a cover image.
+- [ ] Verify 0 duplicates after two consecutive sync runs.
+
+**AI Tasks**
+- [ ] Emit inserted vs. skipped counts per run.
+- [ ] Log cover hits vs. misses counts.
+
+⸻
+
+**Reminder**: keep the sync user-initiated, polite on the DOM (throttled), and transparent about what you collect and store. For the AI, make sure to update the PRD when you have completed your tasks. The human will update their tasks as things progress. Always remember to let the human know when there is a task that they need to complete for you to be able to continue with your work. Keep the human user engaged throughout the coding. They will have questions about your code since they are using this project to learn software orchestration and development. 
+
